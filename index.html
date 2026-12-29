@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Footprint search</title>
+<meta name="claude:search" content="A one-box lookup tool for public information. Type a username, domain, IP address or your own email and it runs live checks against free public sources, then lists one-click links to many more. Dark, dense technical layout with monospace results, like a terminal dashboard or OSINT launcher.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0d1013;--panel:#13171c;--line:#242b33;--ink:#d9dfe5;--dim:#8794a1;--acc:#6fb7a8;--bad:#d58a72;--mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);color-scheme:dark;font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+a{color:var(--acc)}
+header,main,footer{padding-inline:max(16px,4vw)}
+header{padding-block:28px 20px;border-bottom:1px solid var(--line)}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0 0 6px;font-weight:600}
+.sub{color:var(--dim);margin:0 0 18px;max-width:70ch}
+form{display:flex;flex-wrap:wrap;gap:8px;max-width:1000px}
+input,select,button{font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:3px;min-height:46px;padding:0 14px}
+#q{flex:1 1 320px;font-family:var(--mono)}
+button{cursor:pointer}
+#go{background:var(--acc);color:#0b1210;border-color:var(--acc);font-weight:600}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;font-size:14px;color:var(--dim);align-items:center}
+.chip{min-height:32px;padding:0 10px;font-family:var(--mono);font-size:13px;background:none}
+#sum{font-family:var(--mono);font-size:14px;color:var(--dim);padding-block:14px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center}
+#sum b{color:var(--ink);font-size:22px;font-weight:500;margin-right:4px}
+#sum .f b{color:var(--acc)}#sum .x b{color:var(--bad)}
+#copy{margin-left:auto;min-height:36px;font-size:14px}
+.grid{display:grid;gap:0 40px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:960px){.grid{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}
+h2{font-size:15px;font-weight:600;margin:22px 0 8px;color:var(--dim)}
+.note{border:1px solid var(--line);border-left:3px solid var(--acc);padding:12px 14px;margin:18px 0 4px;font-size:15px;max-width:80ch}
+.note.warn{border-left-color:var(--bad)}
+.row{border-top:1px solid var(--line);padding:10px 0;display:grid;grid-template-columns:7.5em minmax(0,1fr) auto;gap:4px 12px;align-items:baseline}
+.st{font-family:var(--mono);font-size:13px;color:var(--dim);white-space:nowrap}
+.st.found{color:var(--acc)}.st.fail{color:var(--bad)}
+.nm{font-weight:500}
+.row a.o{font-size:14px;white-space:nowrap}
+.kv{grid-column:2/4;font-family:var(--mono);font-size:13px;color:var(--dim);display:grid;grid-template-columns:max-content minmax(0,1fr);gap:1px 14px}
+.kv span:nth-child(even){color:var(--ink);overflow-wrap:anywhere}
+.why{grid-column:2/4;font-size:13px;color:var(--dim)}
+details{grid-column:2/4;font-family:var(--mono);font-size:13px}
+details p{margin:6px 0;color:var(--ink);overflow-wrap:anywhere;line-height:1.7}
+.links h3{font-size:14px;margin:16px 0 6px;font-weight:500}
+.links ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.links li a{display:inline-flex;align-items:center;min-height:34px;padding:0 10px;border:1px solid var(--line);border-radius:3px;text-decoration:none;font-size:14px;color:var(--ink)}
+.links li a:hover{border-color:var(--acc)}
+.pv{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+footer{color:var(--dim);font-size:13px;padding-block:28px;border-top:1px solid var(--line);margin-top:32px}
+@media(max-width:600px){.row{grid-template-columns:7.6em minmax(0,1fr)}.row a.o{grid-column:2}.kv,.why,details{grid-column:1/3}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Footprint search</h1>
+  <p class="sub">One box. Usernames, domains and IPs are checked live against free public sources. Emails get a self-audit: the breach and exposure checks run through services that verify you own the address.</p>
+  <form id="f" autocomplete="off">
+    <input id="q" autocapitalize="off" autocorrect="off" placeholder="username, domain, IP, or your email" aria-label="Search" spellcheck="false">
+    <select id="t" aria-label="Type">
+      <option value="auto">Auto-detect</option>
+      <option value="user">Username</option>
+      <option value="email">Email (yours)</option>
+      <option value="domain">Domain</option>
+      <option value="ip">IP address</option>
+    </select>
+    <button id="go">Search</button>
+  </form>
+  <div class="chips" id="recent"></div>
+</header>
+<main>
+  <div id="sum">Type something above. Examples: <button class="chip" data-q="torvalds">torvalds</button><button class="chip" data-q="wikipedia.org">wikipedia.org</button><button class="chip" data-q="1.1.1.1">1.1.1.1</button></div>
+  <div id="ctx"></div>
+  <div class="grid">
+    <section><h2 id="lh" hidden>Live checks</h2><div id="live"></div></section>
+    <section class="links"><h2 id="kh" hidden>Open in other sources</h2><div id="lk"></div></section>
+  </div>
+</main>
+<footer>Live checks call each source straight from your browser; nothing goes through a server of ours. "Couldn't check" means the source refused a browser request (CORS), rate-limited you, or timed out: use its link instead. Not found on one site does not mean the name is free everywhere.</footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const E=encodeURIComponent;
+const day=v=>{if(v==null||v==='')return '';const d=new Date(typeof v==='number'&&v<1e11?v*1000:v);return isNaN(d)?String(v):d.toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'})};
+const num=n=>n==null?'':Number(n).toLocaleString();
+const NONE={none:true};
+const inArtifact=/claude\.ai|claudeusercontent|anthropic/.test(location.hostname);
+
+function detect(s){
+  if(/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(s))return 'email';
+  if(/^(\d{1,3}\.){3}\d{1,3}$/.test(s)||(/^[0-9a-f:]+$/i.test(s)&&s.includes(':')))return 'ip';
+  if(/^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(s))return 'domain';
+  return 'user';
+}
+function clean(s,t){
+  s=s.trim();
+  if(t==='domain'||t==='auto')s=s.replace(/^https?:\/\//i,'').replace(/^www\./i,'').replace(/[\/?#].*$/,'');
+  if(t==='user'||(t==='auto'&&!s.includes('.')))s=s.replace(/^@/,'');
+  return s;
+}
+
+async function get(url){
+  const c=new AbortController(),tm=setTimeout(()=>c.abort(),10000);
+  try{
+    const r=await fetch(url,{signal:c.signal});
+    let j=null;try{j=await r.json()}catch(e){}
+    return {s:r.status,j};
+  }finally{clearTimeout(tm)}
+}
+const dns=(name,type)=>get(`https://dns.google/resolve?name=${E(name)}&type=${type}`);
+const vfn=e=>e?.vcardArray?.[1]?.find(x=>x[0]==='fn')?.[3];
+async function sha256(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+
+/* Each live check: n name, run(q) -> NONE | {kv:[[k,v]], link, list:[..], listName}. Throw = couldn't check. */
+const LIVE={
+user:[
+ {n:'GitHub',link:q=>`https://github.com/${E(q)}`,run:async q=>{const {s,j}=await get(`https://api.github.com/users/${E(q)}`);if(s===404)return NONE;if(s!==200)throw s;return {kv:[['name',j.name],['repos',num(j.public_repos)],['followers',num(j.followers)],['location',j.location],['blog',j.blog],['joined',day(j.created_at)]],link:j.html_url}}},
+ {n:'GitLab',link:q=>`https://gitlab.com/${E(q)}`,run:async q=>{const {s,j}=await get(`https://gitlab.com/api/v4/users?username=${E(q)}`);if(s!==200)throw s;if(!j?.length)return NONE;return {kv:[['name',j[0].name],['state',j[0].state]],link:j[0].web_url}}},
+ {n:'Codeberg',link:q=>`https://codeberg.org/${E(q)}`,run:async q=>{const {s,j}=await get(`https://codeberg.org/api/v1/users/${E(q)}`);if(s===404)return NONE;if(s!==200)throw s;return {kv:[['name',j.full_name],['followers',num(j.followers_count)],['joined',day(j.created)]]}}},
+ {n:'Hacker News',link:q=>`https://news.ycombinator.com/user?id=${E(q)}`,run:async q=>{const {s,j}=await get(`https://hacker-news.firebaseio.com/v0/user/${E(q)}.json`);if(s!==200)throw s;if(!j)return NONE;return {kv:[['karma',num(j.karma)],['joined',day(j.created)],['items',num(j.submitted?.length)]]}}},
+ {n:'Bluesky',link:q=>`https://bsky.app/profile/${E(q.includes('.')?q:q+'.bsky.social')}`,run:async q=>{const h=q.includes('.')?q:q+'.bsky.social';const {s,j}=await get(`https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=${E(h)}`);if(s===400)return NONE;if(s!==200)throw s;return {kv:[['handle',j.handle],['name',j.displayName],['followers',num(j.followersCount)],['posts',num(j.postsCount)],['joined',day(j.createdAt)]]}}},
+ {n:'Mastodon (mastodon.social)',link:q=>`https://mastodon.social/@${E(q)}`,run:async q=>{const {s,j}=await get(`https://mastodon.social/api/v1/accounts/lookup?acct=${E(q)}`);if(s===404)return NONE;if(s!==200)throw s;return {kv:[['name',j.display_name],['followers',num(j.followers_count)],['posts',num(j.statuses_count)],['joined',day(j.created_at)]],link:j.url}}},
+ {n:'Reddit',link:q=>`https://www.reddit.com/user/${E(q)}`,run:async q=>{const {s,j}=await get(`https://www.reddit.com/user/${E(q)}/about.json`);if(s===404)return NONE;if(s!==200||!j?.data)throw s;return {kv:[['karma',num(j.data.total_karma)],['joined',day(j.data.created_utc)]]}}},
+ {n:'Keybase',link:q=>`https://keybase.io/${E(q)}`,run:async q=>{const {s,j}=await get(`https://keybase.io/_/api/1.0/user/lookup.json?usernames=${E(q)}&fields=basics,profile,proofs_summary`);if(s!==200)throw s;const u=j?.them?.[0];if(!u)return NONE;const pr=(u.proofs_summary?.all||[]).map(p=>`${p.proof_type}: ${p.nametag}`);return {kv:[['name',u.profile?.full_name],['proofs',pr.length]],list:pr,listName:'Linked accounts it proves'}}},
+ {n:'Dev.to',link:q=>`https://dev.to/${E(q)}`,run:async q=>{const {s,j}=await get(`https://dev.to/api/users/by_username?url=${E(q)}`);if(s===404)return NONE;if(s!==200)throw s;return {kv:[['name',j.name],['github',j.github_username],['twitter',j.twitter_username],['joined',j.joined_at]]}}},
+ {n:'npm',link:q=>`https://www.npmjs.com/~${E(q)}`,run:async q=>{const {s,j}=await get(`https://registry.npmjs.org/-/v1/search?text=maintainer:${E(q)}&size=20`);if(s!==200)throw s;if(!j.total)return NONE;return {kv:[['packages',num(j.total)]],list:j.objects.map(o=>o.package.name),listName:'Packages'}}},
+ {n:'Lichess',link:q=>`https://lichess.org/@/${E(q)}`,run:async q=>{const {s,j}=await get(`https://lichess.org/api/user/${E(q)}`);if(s===404)return NONE;if(s!==200)throw s;return {kv:[['games',num(j.count?.all)],['joined',day(j.createdAt)],['closed',j.disabled?'yes':'']]}}},
+ {n:'Chess.com',link:q=>`https://www.chess.com/member/${E(q)}`,run:async q=>{const {s,j}=await get(`https://api.chess.com/pub/player/${E(q.toLowerCase())}`);if(s===404||s===410)return NONE;if(s!==200)throw s;return {kv:[['name',j.name],['followers',num(j.followers)],['status',j.status],['joined',day(j.joined)]],link:j.url}}},
+],
+domain:[
+ {n:'DNS records',link:q=>`https://dns.google/query?name=${E(q)}`,run:async q=>{const ts=['A','AAAA','MX','NS','TXT'];const rs=await Promise.all(ts.map(t=>dns(q,t)));if(rs[0].j?.Status===3)return NONE;const kv=[];rs.forEach((r,i)=>(r.j?.Answer||[]).forEach(a=>kv.push([ts[i],String(a.data).replace(/^"|"$/g,'')])));if(!kv.length&&rs.every(r=>r.s!==200))throw 0;return {kv}}},
+ {n:'Registration (RDAP)',link:q=>`https://who.is/whois/${E(q)}`,run:async q=>{const {s,j}=await get(`https://rdap.org/domain/${E(q)}`);if(s===404)return NONE;if(s!==200)throw s;const ev=k=>day(j.events?.find(e=>e.eventAction===k)?.eventDate);return {kv:[['registrar',vfn(j.entities?.find(e=>e.roles?.includes('registrar')))],['registered',ev('registration')],['expires',ev('expiration')],['changed',ev('last changed')],['status',(j.status||[]).join(', ')],['nameservers',(j.nameservers||[]).map(n=>n.ldhName?.toLowerCase()).join(', ')]]}}},
+ {n:'Subdomains from certificates',link:q=>`https://crt.sh/?q=%25.${E(q)}`,run:async q=>{const {s,j}=await get(`https://crt.sh/?q=%25.${E(q)}&output=json`);if(s!==200||!Array.isArray(j))throw s;const set=new Set();j.forEach(c=>String(c.name_value).split('\n').forEach(x=>set.add(x.toLowerCase().replace(/^\*\./,''))));if(!set.size)return NONE;const l=[...set].sort();return {kv:[['certificates',num(j.length)],['unique names',num(l.length)]],list:l,listName:'Names'}}},
+ {n:'Wayback Machine',link:q=>`https://web.archive.org/web/*/${E(q)}*`,run:async q=>{const {s,j}=await get(`https://archive.org/wayback/available?url=${E(q)}`);if(s!==200)throw s;const c=j?.archived_snapshots?.closest;if(!c)return NONE;const t=c.timestamp;return {kv:[['latest capture',day(`${t.slice(0,4)}-${t.slice(4,6)}-${t.slice(6,8)}`)]],link:c.url}}},
+],
+ip:[
+ {n:'Location and network (ipinfo)',link:q=>`https://ipinfo.io/${E(q)}`,run:async q=>{const {s,j}=await get(`https://ipinfo.io/${E(q)}/json`);if(s!==200)throw s;if(j.bogon)return {kv:[['note','private or reserved address']]};return {kv:[['hostname',j.hostname],['network',j.org],['city',[j.city,j.region,j.country].filter(Boolean).join(', ')],['timezone',j.timezone]]}}},
+ {n:'Open ports (Shodan InternetDB)',link:q=>`https://www.shodan.io/host/${E(q)}`,run:async q=>{const {s,j}=await get(`https://internetdb.shodan.io/${E(q)}`);if(s===404)return NONE;if(s!==200)throw s;return {kv:[['ports',(j.ports||[]).join(', ')],['hostnames',(j.hostnames||[]).join(', ')],['tags',(j.tags||[]).join(', ')],['software',(j.cpes||[]).length],['known CVEs',(j.vulns||[]).length]],list:j.vulns,listName:'CVEs'}}},
+ {n:'Owner of the range (RDAP)',link:q=>`https://bgp.he.net/ip/${E(q)}`,run:async q=>{const {s,j}=await get(`https://rdap.org/ip/${E(q)}`);if(s===404)return NONE;if(s!==200)throw s;return {kv:[['name',j.name],['range',j.startAddress&&`${j.startAddress} – ${j.endAddress}`],['country',j.country],['org',vfn(j.entities?.[0])]]}}},
+ {n:'Reverse DNS',link:q=>`https://dns.google/query?name=${E(q)}&rr_type=PTR`,run:async q=>{if(q.includes(':'))return NONE;const {s,j}=await dns(q.split('.').reverse().join('.')+'.in-addr.arpa','PTR');if(s!==200)throw s;const a=(j.Answer||[]).map(a=>a.data);if(!a.length)return NONE;return {kv:a.map(x=>['PTR',x])}}},
+],
+email:[
+ {n:'Mail domain (MX)',link:null,run:async q=>{const d=q.split('@')[1];const {s,j}=await dns(d,'MX');if(s!==200)throw s;const a=(j.Answer||[]).map(a=>a.data);if(!a.length)return NONE;return {kv:a.map(x=>['MX',x])}}},
+],
+};
+
+/* Link-out sources, grouped. */
+const LINKS={
+user:{
+ 'Search':[['Google',q=>`https://www.google.com/search?q=%22${E(q)}%22`],['DuckDuckGo',q=>`https://duckduckgo.com/?q=%22${E(q)}%22`],['Bing',q=>`https://www.bing.com/search?q=%22${E(q)}%22`],['WhatsMyName (600+ sites)',()=>`https://whatsmyname.app/`]],
+ 'Social':[['X',q=>`https://x.com/${E(q)}`],['Instagram',q=>`https://www.instagram.com/${E(q)}/`],['Threads',q=>`https://www.threads.net/@${E(q)}`],['TikTok',q=>`https://www.tiktok.com/@${E(q)}`],['Facebook',q=>`https://www.facebook.com/${E(q)}`],['YouTube',q=>`https://www.youtube.com/@${E(q)}`],['Twitch',q=>`https://www.twitch.tv/${E(q)}`],['Snapchat',q=>`https://www.snapchat.com/add/${E(q)}`],['Pinterest',q=>`https://www.pinterest.com/${E(q)}/`],['Tumblr',q=>`https://${E(q)}.tumblr.com`],['Telegram',q=>`https://t.me/${E(q)}`],['LinkedIn',q=>`https://www.linkedin.com/in/${E(q)}`]],
+ 'Creative':[['Medium',q=>`https://medium.com/@${E(q)}`],['Substack',q=>`https://${E(q)}.substack.com`],['SoundCloud',q=>`https://soundcloud.com/${E(q)}`],['Bandcamp',q=>`https://${E(q)}.bandcamp.com`],['Behance',q=>`https://www.behance.net/${E(q)}`],['Dribbble',q=>`https://dribbble.com/${E(q)}`],['DeviantArt',q=>`https://www.deviantart.com/${E(q)}`],['Flickr',q=>`https://www.flickr.com/people/${E(q)}`],['Vimeo',q=>`https://vimeo.com/${E(q)}`],['Patreon',q=>`https://www.patreon.com/${E(q)}`],['Linktree',q=>`https://linktr.ee/${E(q)}`],['Letterboxd',q=>`https://letterboxd.com/${E(q)}/`]],
+ 'Tech and games':[['Steam',q=>`https://steamcommunity.com/id/${E(q)}`],['Replit',q=>`https://replit.com/@${E(q)}`],['Kaggle',q=>`https://www.kaggle.com/${E(q)}`],['Docker Hub',q=>`https://hub.docker.com/u/${E(q)}`],['PyPI',q=>`https://pypi.org/user/${E(q)}/`],['HackerOne',q=>`https://hackerone.com/${E(q)}`],['Product Hunt',q=>`https://www.producthunt.com/@${E(q)}`],['Gravatar',q=>`https://gravatar.com/${E(q)}`]],
+},
+domain:{
+ 'DNS and ownership':[['who.is',q=>`https://who.is/whois/${E(q)}`],['ViewDNS',q=>`https://viewdns.info/whois/?domain=${E(q)}`],['MXToolbox',q=>`https://mxtoolbox.com/SuperTool.aspx?action=mx%3a${E(q)}`],['SecurityTrails',q=>`https://securitytrails.com/domain/${E(q)}/dns`],['DNSDumpster',()=>`https://dnsdumpster.com/`]],
+ 'Security':[['VirusTotal',q=>`https://www.virustotal.com/gui/domain/${E(q)}`],['urlscan',q=>`https://urlscan.io/search/#domain:${E(q)}`],['Shodan',q=>`https://www.shodan.io/search?query=hostname%3A${E(q)}`],['Censys',q=>`https://search.censys.io/search?resource=hosts&q=${E(q)}`],['SSL Labs',q=>`https://www.ssllabs.com/ssltest/analyze.html?d=${E(q)}`],['Security Headers',q=>`https://securityheaders.com/?q=${E(q)}&followRedirects=on`],['crt.sh',q=>`https://crt.sh/?q=%25.${E(q)}`]],
+ 'Content and history':[['Wayback',q=>`https://web.archive.org/web/*/${E(q)}*`],['BuiltWith',q=>`https://builtwith.com/${E(q)}`],['Google site:',q=>`https://www.google.com/search?q=site%3A${E(q)}`],['Documents on site',q=>`https://www.google.com/search?q=site%3A${E(q)}+filetype%3Apdf+OR+filetype%3Adocx+OR+filetype%3Axlsx`],['Mentions elsewhere',q=>`https://www.google.com/search?q=%22${E(q)}%22+-site%3A${E(q)}`],['GitHub code',q=>`https://github.com/search?q=%22${E(q)}%22&type=code`]],
+},
+ip:{
+ 'Reputation':[['AbuseIPDB',q=>`https://www.abuseipdb.com/check/${E(q)}`],['VirusTotal',q=>`https://www.virustotal.com/gui/ip-address/${E(q)}`],['GreyNoise',q=>`https://viz.greynoise.io/ip/${E(q)}`],['AlienVault OTX',q=>`https://otx.alienvault.com/indicator/ip/${E(q)}`],['Talos',q=>`https://talosintelligence.com/reputation_center/lookup?search=${E(q)}`]],
+ 'Services and network':[['Shodan',q=>`https://www.shodan.io/host/${E(q)}`],['Censys',q=>`https://search.censys.io/hosts/${E(q)}`],['urlscan',q=>`https://urlscan.io/search/#ip:${E(q)}`],['Hurricane Electric BGP',q=>`https://bgp.he.net/ip/${E(q)}`],['ipinfo',q=>`https://ipinfo.io/${E(q)}`]],
+},
+email:{
+ 'Breaches (verified owner only for sensitive ones)':[['Have I Been Pwned',()=>`https://haveibeenpwned.com/`],['HIBP Notify me (unlocks sensitive breaches)',()=>`https://haveibeenpwned.com/NotifyMe`],['Mozilla Monitor',()=>`https://monitor.mozilla.org/`]],
+ 'Your public footprint':[['Google, exact address',q=>`https://www.google.com/search?q=%22${E(q)}%22`],['DuckDuckGo, exact address',q=>`https://duckduckgo.com/?q=%22${E(q)}%22`],['Google: Results about you',()=>`https://myactivity.google.com/results-about-you`]],
+ 'Get it removed':[['Google removal request',()=>`https://support.google.com/websearch/answer/9673730`],['Data broker opt-out list (Big Ass Data Broker Opt-Out List)',()=>`https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List`],['Google Account security checkup',()=>`https://myaccount.google.com/security-checkup`]],
+},
+};
+
+const NAMES={user:'Username',email:'Email',domain:'Domain',ip:'IP address'};
+let results=[],cur={q:'',t:''};
+
+function rowHTML(i,c,q){
+  const r=results[i];
+  const link=r?.res?.link||(c.link&&c.link(q));
+  const st=!r?'checking':r.fail?'couldn\u2019t check':r.res===NONE?'not found':'found';
+  const cls=!r?'':r.fail?'fail':r.res===NONE?'':'found';
+  let h=`<span class="st ${cls}">${st}</span><span class="nm">${esc(c.n)}</span>${link?`<a class="o" href="${esc(link)}" target="_blank" rel="noopener noreferrer">open \u2197</a>`:'<span></span>'}`;
+  if(r?.fail)h+=`<span class="why">${esc(r.fail)}</span>`;
+  const kv=(r?.res?.kv||[]).filter(x=>x[1]!==''&&x[1]!=null&&x[1]!==undefined);
+  if(kv.length)h+=`<div class="kv">${kv.map(([k,v])=>`<span>${esc(k)}</span><span>${esc(v)}</span>`).join('')}</div>`;
+  const l=r?.res?.list;
+  if(l?.length)h+=`<details${l.length<=12?' open':''}><summary>${esc(r.res.listName)} (${num(l.length)})</summary><p>${l.map(esc).join(' &middot; ')}</p></details>`;
+  return h;
+}
+function summary(){
+  const n=results.length,list=LIVE[cur.t]||[];
+  const f=results.filter(r=>r&&!r.fail&&r.res!==NONE).length,x=results.filter(r=>r?.fail).length,no=results.filter(r=>r&&r.res===NONE).length;
+  const pend=list.length-results.filter(Boolean).length;
+  const links=Object.values(LINKS[cur.t]).flat().length;
+  $('sum').innerHTML=`<span>${esc(NAMES[cur.t])} <b style="font-size:16px">${esc(cur.q)}</b></span><span class="f"><b>${f}</b>found</span><span><b>${no}</b>not found</span><span class="x"><b>${x}</b>couldn\u2019t check</span>${pend?`<span><b>${pend}</b>running</span>`:''}<span><b>${links}</b>links</span><button id="copy" type="button">Copy results</button>`;
+}
+
+function run(raw,forced){
+  let t=forced&&forced!=='auto'?forced:detect(clean(raw,'auto'));
+  const q=clean(raw,t);
+  if(!q)return;
+  cur={q,t};results=[];
+  remember(q);
+  const list=LIVE[t];
+  let ctx='';
+  if(inArtifact)ctx+=`<div class="note warn">This copy is running inside Claude, which blocks pages from calling other sites, so every live check will say \u201ccouldn\u2019t check.\u201d Open the downloaded file in your browser for live results. The links on the right work here.</div>`;
+  if(t==='email')ctx+=`<div class="note">Self-audit mode. This page only checks the address\u2019s mail server. Breaches, including sensitive and adult-site breaches, come from Have I Been Pwned, which shows those only after it emails a link to the address and you click it. Use <b>Notify me</b> there with your own address.</div>`;
+  const dom=t==='email'?q.split('@')[1]:null;
+  if(dom&&!/^(gmail|googlemail|outlook|hotmail|live|yahoo|icloud|me|proton|protonmail|aol)\./i.test(dom))ctx+=`<div class="pv"><button class="chip" data-q="${esc(dom)}" data-t="domain">Look up the domain ${esc(dom)}</button></div>`;
+  $('ctx').innerHTML=ctx;
+  $('lh').hidden=$('kh').hidden=false;
+  $('live').innerHTML=list.map((c,i)=>`<div class="row" id="r${i}">${rowHTML(i,c,q)}</div>`).join('');
+  $('lk').innerHTML=Object.entries(LINKS[t]).map(([g,ls])=>`<h3>${esc(g)}</h3><ul>${ls.map(([n,f])=>`<li><a href="${esc(f(q))}" target="_blank" rel="noopener noreferrer">${esc(n)}</a></li>`).join('')}</ul>`).join('');
+  summary();
+  const token=cur;
+  list.forEach(async(c,i)=>{
+    let r;
+    try{r={res:await c.run(q)}}
+    catch(e){r={fail:typeof e==='number'&&e?(e===429||e===403?`Rate-limited or refused (HTTP ${e}). Use the link.`:`HTTP ${e}. Use the link.`):'Blocked by the browser or timed out. Use the link.'}}
+    if(token!==cur)return;
+    results[i]=r;
+    $('r'+i).innerHTML=rowHTML(i,c,q);
+    summary();
+    if(!inArtifact&&results.filter(Boolean).length===list.length&&results.every(x=>x.fail)&&!$('allfail'))$('ctx').insertAdjacentHTML('afterbegin',`<div class="note warn" id="allfail">Every live check failed, so this page can't reach other sites from here. That happens when it's opened inside the Claude app or a file previewer. Open it in Chrome, Safari or Firefox on a computer. The links on the right still work.</div>`);
+  });
+}
+
+function copyText(){
+  const list=LIVE[cur.t];
+  const lines=[`${NAMES[cur.t]}: ${cur.q}`,''];
+  list.forEach((c,i)=>{const r=results[i];lines.push(`${c.n}: ${!r?'running':r.fail?'couldn\u2019t check':r.res===NONE?'not found':'found'}`);(r?.res?.kv||[]).forEach(([k,v])=>v!==''&&v!=null&&lines.push(`  ${k}: ${v}`));if(r?.res?.list?.length)lines.push(`  ${r.res.listName}: ${r.res.list.join(', ')}`)});
+  return lines.join('\n');
+}
+
+function store(k,v){try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||'null');localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}}
+function remember(q){const r=(store('fp-recent')||[]).filter(x=>x!==q);r.unshift(q);store('fp-recent',r.slice(0,8));drawRecent()}
+function drawRecent(){const r=store('fp-recent')||[];$('recent').innerHTML=r.length?'Recent: '+r.map(x=>`<button class="chip" data-q="${esc(x)}">${esc(x)}</button>`).join(''):''}
+
+$('f').addEventListener('submit',e=>{e.preventDefault();run($('q').value,$('t').value)});
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-q]');
+  if(b){$('q').value=b.dataset.q;$('t').value=b.dataset.t||'auto';run(b.dataset.q,b.dataset.t);return}
+  if(e.target.id==='copy'){try{await navigator.clipboard.writeText(copyText());e.target.textContent='Copied'}catch(err){e.target.textContent='Copy blocked'}setTimeout(()=>{const c=$('copy');if(c)c.textContent='Copy results'},1500)}
+});
+drawRecent();
+}
+</script>
+</body>
+</html>
